@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>神祕塔羅 - 三牌牌陣占卜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --primary-bg: #1a1a2e;
+            --card-back: #16213e;
+            --accent: #e94560;
+        }
+
+        body {
+            background-color: var(--primary-bg);
+            color: #e2e2e2;
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            min-height: 100vh;
+        }
+
+        /* 塔羅牌基礎樣式 */
+        .tarot-card {
+            perspective: 1000px;
+            width: 100px;
+            height: 160px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+
+        .tarot-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-style: preserve-3d;
+        }
+
+        .tarot-card.flipped .tarot-card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .tarot-card.reversed .card-front-content {
+            transform: rotateZ(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            border: 2px solid #4e4e4e;
+        }
+
+        .card-back {
+            background: linear-gradient(135deg, #16213e 25%, #0f3460 100%);
+            color: #fff;
+            transform: rotateY(0deg);
+        }
+
+        /* 牌背花紋 */
+        .card-back::after {
+            content: '✦';
+            font-size: 2rem;
+            color: #e94560;
+            opacity: 0.5;
+        }
+
+        .card-front {
+            background: #fdfdfd;
+            color: #333;
+            transform: rotateY(180deg);
+            flex-direction: column;
+        }
+
+        /* 洗牌動畫 */
+        @keyframes shuffle {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(15px, -10px) rotate(5deg); }
+            50% { transform: translate(-15px, 10px) rotate(-5deg); }
+            75% { transform: translate(10px, 10px) rotate(3deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+
+        .shuffling {
+            animation: shuffle 0.2s infinite;
+        }
+
+        /* 選牌區滾動條自定義 */
+        .deck-container::-webkit-scrollbar {
+            height: 8px;
+        }
+        .deck-container::-webkit-scrollbar-thumb {
+            background: var(--accent);
+            border-radius: 4px;
+        }
+
+        .history-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-left: 4px solid var(--accent);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-5xl mx-auto">
+        <!-- 標題與操作區 -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold mb-2 text-pink-500">神祕塔羅牌</h1>
+            <p class="text-gray-400">專注於你的問題，然後點擊洗牌開始占卜</p>
+            <button id="shuffleBtn" class="mt-6 bg-rose-600 hover:bg-rose-700 text-white px-8 py-3 rounded-full font-bold transition-all transform hover:scale-105">
+                開始洗牌
+            </button>
+        </header>
+
+        <!-- 選牌區 -->
+        <div id="deckWrapper" class="hidden mb-12">
+            <h2 class="text-center text-xl mb-4 text-yellow-500">請親手挑選三張牌 (順序：過去、現在、未來)</h2>
+            <div id="deckContainer" class="deck-container flex overflow-x-auto gap-4 p-6 justify-start md:justify-center items-center">
+                <!-- 22 張牌會由此生成 -->
+            </div>
+        </div>
+
+        <!-- 牌陣展示區 -->
+        <div id="spreadContainer" class="hidden mb-12">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+                <div class="flex flex-col items-center">
+                    <span class="text-lg font-bold mb-4 text-blue-400">過去</span>
+                    <div id="pos-0" class="tarot-card mb-4"></div>
+                    <div id="desc-0" class="text-sm text-center"></div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg font-bold mb-4 text-green-400">現在</span>
+                    <div id="pos-1" class="tarot-card mb-4"></div>
+                    <div id="desc-1" class="text-sm text-center"></div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-lg font-bold mb-4 text-purple-400">未來</span>
+                    <div id="pos-2" class="tarot-card mb-4"></div>
+                    <div id="desc-2" class="text-sm text-center"></div>
+                </div>
+            </div>
+            <div class="text-center mt-10">
+                <button id="resetBtn" class="text-gray-400 hover:text-white underline">重新占卜</button>
+            </div>
+        </div>
+
+        <!-- 歷史紀錄 -->
+        <section class="mt-16 border-t border-gray-700 pt-8">
+            <h2 class="text-2xl font-bold mb-6 flex items-center">
+                <span class="mr-2">📖</span> 占卜筆記
+            </h2>
+            <div id="historyList" class="space-y-4">
+                <!-- 歷史紀錄由此生成 -->
+                <p class="text-gray-500 italic">尚無占卜紀錄...</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // 22 張大阿爾克那資料
+        const tarotData = [
+            { id: 0, name: "愚者", upright: "新的開始、冒險、自發性、信念。", reversed: "魯莽、輕信、猶豫不決、缺乏計畫。" },
+            { id: 1, name: "魔術師", upright: "展現潛力、創造力、意志力、溝通。", reversed: "操縱、未開發的才能、溝通不靈。" },
+            { id: 2, name: "女祭司", upright: "直覺、潛意識、神祕、內在知曉。", reversed: "隱藏的動機、忽視直覺、膚淺。" },
+            { id: 3, name: "皇后", upright: "豐饒、母性、自然、感官享受。", reversed: "創造力受阻、過度依賴、空虛感。" },
+            { id: 4, name: "皇帝", upright: "權威、結構、父親形象、穩定。", reversed: "專制、缺乏紀律、低效、僵化。" },
+            { id: 5, name: "教皇", upright: "傳統、精神引導、體制、一致性。", reversed: "叛逆、個人信仰、打破傳統。" },
+            { id: 6, name: "戀人", upright: "愛、和諧、關係、價值觀一致。", reversed: "失衡、不和、自我逃避、錯誤選擇。" },
+            { id: 7, name: "戰車", upright: "意志力、成功、行動、決心。", reversed: "失控、缺乏方向、侵略性、失敗。" },
+            { id: 8, name: "力量", upright: "勇氣、內在力量、耐性、同情心。", reversed: "自我懷疑、軟弱、缺乏自信。" },
+            { id: 9, name: "隱士", upright: "內省、尋求真理、孤獨、指引。", reversed: "孤立、隱世、偏執、草率。" },
+            { id: 10, name: "命運之輪", upright: "運氣、轉折點、命運、循環。", reversed: "厄運、抵抗改變、缺乏控制。" },
+            { id: 11, name: "正義", upright: "公平、真相、因果、法律。", reversed: "不公正、逃避責任、偏見。" },
+            { id: 12, name: "倒吊人", upright: "暫停、放手、新的視角、犧牲。", reversed: "拖延、無謂的犧牲、停滯不前。" },
+            { id: 13, name: "死神", upright: "結束、轉變、清除舊有、新生。", reversed: "抗拒改變、舊事糾纏、停滯。" },
+            { id: 14, name: "節制", upright: "平衡、中道、耐心、融合。", reversed: "失衡、缺乏適度、過激、混亂。" },
+            { id: 15, name: "惡魔", upright: "束縛、成癮、物質主義、陰影自我。", reversed: "解脫、重獲主權、克服恐懼。" },
+            { id: 16, name: "高塔", upright: "突發劇變、崩塌、啟示、災難。", reversed: "延遲災難、恐懼改變、內部動盪。" },
+            { id: 17, name: "星星", upright: "希望、信念、更新、靈感。", reversed: "絕望、失去信念、幻滅、乏味。" },
+            { id: 18, name: "月亮", upright: "幻象、恐懼、焦慮、直覺。", reversed: "釋放恐懼、真相大白、揭開祕密。" },
+            { id: 19, name: "太陽", upright: "活力、成功、快樂、光芒。", reversed: "暫時的低潮、過度樂觀、虛偽的熱情。" },
+            { id: 20, name: "審判", upright: "覺醒、重生、評估、召喚。", reversed: "自我懷疑、拒絕召喚、延遲決定。" },
+            { id: 21, name: "世界", upright: "圓滿、成就、整合、旅行。", reversed: "未完成、缺乏閉合、停滯不前。" }
+        ];
+
+        let selectedCards = [];
+        let isShuffling = false;
+
+        // 初始化
+        window.onload = () => {
+            renderHistory();
+            document.getElementById('shuffleBtn').addEventListener('click', startShuffle);
+            document.getElementById('resetBtn').addEventListener('click', resetApp);
+        };
+
+        // 開始洗牌動畫
+        function startShuffle() {
+            if (isShuffling) return;
+            isShuffling = true;
+            
+            const btn = document.getElementById('shuffleBtn');
+            btn.innerText = "洗牌中...";
+            btn.classList.add('opacity-50');
+
+            const deckContainer = document.getElementById('deckContainer');
+            deckContainer.innerHTML = '';
+            document.getElementById('deckWrapper').classList.remove('hidden');
+            document.getElementById('spreadContainer').classList.add('hidden');
+            selectedCards = [];
+
+            // 隨機打亂牌組
+            const shuffledData = [...tarotData].sort(() => Math.random() - 0.5);
+
+            // 生成牌堆
+            for(let i=0; i<22; i++) {
+                const card = document.createElement('div');
+                card.className = 'tarot-card shuffling';
+                card.innerHTML = `<div class="tarot-card-inner"><div class="card-back"></div></div>`;
+                deckContainer.appendChild(card);
+            }
+
+            // 洗牌 2 秒後展開
+            setTimeout(() => {
+                isShuffling = false;
+                btn.innerText = "開始洗牌";
+                btn.classList.remove('opacity-50');
+                renderDeck(shuffledData);
+            }, 2000);
+        }
+
+        // 展開牌堆讓使用者點選
+        function renderDeck(data) {
+            const deckContainer = document.getElementById('deckContainer');
+            deckContainer.innerHTML = '';
+            
+            data.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'tarot-card';
+                card.innerHTML = `
+                    <div class="tarot-card-inner">
+                        <div class="card-back"></div>
+                    </div>
+                `;
+                card.onclick = () => selectCard(card, item);
+                deckContainer.appendChild(card);
+            });
+        }
+
+        // 點選牌
+        function selectCard(cardElement, cardData) {
+            if (selectedCards.length >= 3 || cardElement.classList.contains('invisible')) return;
+
+            const isUpright = Math.random() > 0.5;
+            selectedCards.push({ ...cardData, isUpright });
+            
+            // 點選後讓該牌消失
+            cardElement.classList.add('invisible');
+
+            if (selectedCards.length === 3) {
+                setTimeout(revealSpread, 500);
+            }
+        }
+
+        // 揭開牌陣
+        function revealSpread() {
+            document.getElementById('deckWrapper').classList.add('hidden');
+            const spread = document.getElementById('spreadContainer');
+            spread.classList.remove('hidden');
+
+            const labels = ["過去", "現在", "未來"];
+
+            selectedCards.forEach((card, index) => {
+                const cardEl = document.getElementById(`pos-${index}`);
+                cardEl.className = `tarot-card flipped ${card.isUpright ? '' : 'reversed'}`;
+                cardEl.innerHTML = `
+                    <div class="tarot-card-inner">
+                        <div class="card-back"></div>
+                        <div class="card-front">
+                            <div class="card-front-content flex flex-col items-center">
+                                <span class="text-xs text-rose-500 font-bold">${card.id}</span>
+                                <span class="text-xl font-bold my-2">${card.name}</span>
+                                <span class="text-[10px] text-gray-400">${card.isUpright ? '【正位】' : '【逆位】'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                const descEl = document.getElementById(`desc-${index}`);
+                descEl.innerHTML = `
+                    <p class="font-bold text-rose-400 mb-1">${card.isUpright ? '正位' : '逆位'}</p>
+                    <p class="text-gray-300 leading-relaxed">${card.isUpright ? card.upright : card.reversed}</p>
+                `;
+            });
+
+            saveToHistory(selectedCards);
+        }
+
+        // 儲存到 LocalStorage
+        function saveToHistory(cards) {
+            const history = JSON.parse(localStorage.getItem('tarot_history') || '[]');
+            const record = {
+                id: Date.now(),
+                date: new Date().toLocaleString(),
+                cards: cards.map((c, i) => ({
+                    name: c.name,
+                    posLabel: ["過去", "現在", "未來"][i],
+                    isUpright: c.isUpright,
+                    text: c.isUpright ? c.upright : c.reversed
+                }))
+            };
+            history.unshift(record); // 最新在最前
+            localStorage.setItem('tarot_history', JSON.stringify(history));
+            renderHistory();
+        }
+
+        // 渲染歷史紀錄
+        function renderHistory() {
+            const historyList = document.getElementById('historyList');
+            const history = JSON.parse(localStorage.getItem('tarot_history') || '[]');
+            
+            if (history.length === 0) return;
+
+            historyList.innerHTML = history.map(record => `
+                <div class="history-item p-4 rounded-lg">
+                    <div class="flex justify-between text-xs text-gray-500 mb-3">
+                        <span>時間：${record.date}</span>
+                        <button onclick="deleteRecord(${record.id})" class="text-rose-400 hover:text-rose-200">刪除</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        ${record.cards.map(c => `
+                            <div>
+                                <span class="text-xs font-bold px-2 py-0.5 rounded bg-gray-700 text-gray-300">${c.posLabel}</span>
+                                <p class="mt-1 font-bold text-sm text-pink-400">${c.name} (${c.isUpright ? '正' : '逆'})</p>
+                                <p class="text-xs text-gray-400 mt-1">${c.text}</p>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function deleteRecord(id) {
+            let history = JSON.parse(localStorage.getItem('tarot_history') || '[]');
+            history = history.filter(r => r.id !== id);
+            localStorage.setItem('tarot_history', JSON.stringify(history));
+            renderHistory();
+        }
+
+        function resetApp() {
+            document.getElementById('spreadContainer').classList.add('hidden');
+            document.getElementById('deckWrapper').classList.add('hidden');
+            selectedCards = [];
+        }
+    </script>
+</body>
+</html>
